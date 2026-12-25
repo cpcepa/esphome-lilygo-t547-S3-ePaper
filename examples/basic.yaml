@@ -1,0 +1,33 @@
+# Minimal LilyGo T5 4.7" S3 (T5 4.7 Plus) config for ESPHome 2026.12.2
+esphome:
+  name: t5-epaper
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: components/
+    components: [t547]
+
+display:
+  - platform: t547
+    id: epaper
+    update_interval: 10min
+    lambda: |-
+      it.rectangle(0, 0, it.get_width(), it.get_height());
+      it.filled_circle(it.get_width() / 2, it.get_height() / 2, 100);
+      // 16 grey levels
+      for (int i = 0; i < 16; i++)
+        it.filled_rectangle(i * 60, 480, 60, 60, Color(i * 17, i * 17, i * 17));
