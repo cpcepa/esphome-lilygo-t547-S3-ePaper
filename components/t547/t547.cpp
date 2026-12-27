@@ -29,8 +29,10 @@ static constexpr int32_t CLEAR_CYCLE_TIME = 50;
 // it has no clear cycles that would make up for weak first frames.
 static constexpr uint32_t POWER_ON_DELAY_MS = 20;
 
-// Early, while there is still a free 64 KB block of internal RAM for the driver's lookup table
-float T547::get_setup_priority() const { return setup_priority::PROCESSOR; }
+// Before the RMT LED strips and remotes at HARDWARE, which may take all RMT memory. The driver aborts if it gets
+// none. Also early enough for a free 64 KB block of internal RAM for the driver's lookup table.
+// Keep in sync with SETUP_PRIORITY in display.py.
+float T547::get_setup_priority() const { return setup_priority::HARDWARE + 10.0f; }
 
 int T547::get_width_internal() { return EPD_WIDTH; }
 int T547::get_height_internal() { return EPD_HEIGHT; }

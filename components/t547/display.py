@@ -3,7 +3,7 @@ from pathlib import Path
 
 from esphome import git
 import esphome.codegen as cg
-from esphome.components import display
+from esphome.components import display, esp32_rmt
 from esphome.components.esp32 import (
     CONF_CPU_FREQUENCY,
     VARIANT_ESP32S3,
@@ -31,8 +31,8 @@ CONF_DRIVER_REF = "driver_ref"
 CONF_GREYSCALE = "greyscale"
 CONF_KEEP_3V3_ON = "keep_3v3_on"
 
-WIDTH = 960
-HEIGHT = 540
+# T547::get_setup_priority() in t547.cpp
+SETUP_PRIORITY = 810.0
 
 DRIVER_URL = "https://github.com/Xinyuan-LilyGO/LilyGo-EPD47.git"
 # Tip of the esp32s3 branch on 2026-12-11, the revision this component was built against
@@ -80,6 +80,8 @@ CONFIG_SCHEMA = cv.All(
         }
     ).extend(cv.polling_component_schema("60s")),
     only_on_variant(supported=[VARIANT_ESP32S3]),
+    # The gate clock: one TX channel with one block of memory
+    esp32_rmt.request_rmt_channels([("TX", 1)], SETUP_PRIORITY),
 )
 
 
@@ -91,6 +93,7 @@ def _final_validate(config):
             "Set 'cpu_frequency: 240MHz' under 'esp32:'.",
             frequency,
         )
+    esp32_rmt.final_validate_rmt_channels(config)
     return config
 
 
@@ -134,6 +137,7 @@ async def to_code(config):
 
     var = cg.new_Pvariable(config[CONF_ID])
     await display.register_display(var, config)
+    esp32_rmt.register_rmt_channel(config)
     await display.add_writer(var, config)
     cg.add(var.set_greyscale(config[CONF_GREYSCALE]))
     cg.add(var.set_invert_colors(config[CONF_INVERT_COLORS]))

@@ -11,6 +11,15 @@
 
 #include <driver/rmt_encoder.h>
 #include <driver/rmt_tx.h>
+#include <soc/soc_caps.h>
+
+// The driver asks for 64 symbols of RMT memory, which is two of the ESP32-S3's four TX blocks of 48.
+// It never sends more than one symbol at a time, so take one block and leave the rest to LED strips and the like.
+static inline esp_err_t t547_rmt_new_tx_channel(const rmt_tx_channel_config_t *config, rmt_channel_handle_t *channel) {
+  rmt_tx_channel_config_t small = *config;
+  small.mem_block_symbols = SOC_RMT_MEM_WORDS_PER_CHANNEL;
+  return rmt_new_tx_channel(&small, channel);
+}
 
 static inline esp_err_t t547_rmt_transmit(rmt_channel_handle_t channel, rmt_encoder_handle_t encoder,
                                           const void *payload, size_t payload_bytes,
@@ -25,4 +34,5 @@ static inline esp_err_t t547_rmt_transmit(rmt_channel_handle_t channel, rmt_enco
   return rmt_transmit(channel, encoder, &symbol, sizeof(symbol), config);
 }
 
+#define rmt_new_tx_channel t547_rmt_new_tx_channel
 #define rmt_transmit t547_rmt_transmit

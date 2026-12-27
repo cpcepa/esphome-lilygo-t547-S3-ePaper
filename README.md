@@ -108,9 +108,10 @@ So `display.py` fetches a pinned commit, copies the panel files into the build d
 | --- | --- |
 | Tests `ESP_IDF_VERSION_MAJOR` without including its header, so `rmt_pulse.c` picks the removed RMT driver | Header is force-included |
 | Includes the removed `driver/periph_ctrl.h` | Stand-in header |
+| Reserves two RMT memory blocks but needs one | `rmt_compat.h` asks for one |
 | Queues gate pulses from a stack variable that may be gone, and no longer waits for the previous pulse | `rmt_compat.h` waits and keeps the pulse in static memory |
 
-The third one compiles without the fix, but could cause smeared or shifted rows on long pulses.
+The last one compiles without the fix, but could cause smeared or shifted rows on long pulses.
 
 ## Coming from SrLPZ/esphome-lilygo-t547plus
 
@@ -125,11 +126,14 @@ The third one compiles without the fix, but could cause smeared or shifted rows 
   digits changes, and 1.3 to 2 seconds for a full refresh. The log shows the real time. A "took a long time"
   warning is normal.
 - The driver needs about 95 KB of internal RAM. Pictures take 253 KB of PSRAM, or 760 KB with partial refresh.
+- The driver uses one RMT TX channel with one memory block of 48 symbols. That leaves three TX channels and
+  144 symbols, or more if nothing uses RMT to receive, so `esp32_rmt_led_strip` works with its default settings.
+  ESPHome warns during the build if RMT memory runs out.
 - GPIO 0 to 8, 12, 13, 38, 40 and 41 belong to the panel.
 
 ## Test status
 
-Tested with ESPHome 2026.12.2, and with my own yaml clock surface. The code works mostly, but I cannot guarantee its long functionality and burn-in
+Tested with ESPHome 2026.12.2, mostly without the board.
 
 | Check | Result |
 | --- | --- |
@@ -138,6 +142,7 @@ Tested with ESPHome 2026.12.2, and with my own yaml clock surface. The code work
 | Frame buffer in the ESP32-S3 emulator: greys, text, clipping, 0 and 90 degree rotation | Correct |
 | Partial refresh: LilyGo's `epd_driver.c` driving a simulated panel, over 60 random changes | Every pixel gets the same drive as in a full draw |
 | Parking and restoring the signal pins, against mocked registers | Routing is restored exactly |
+| RMT memory shared with an `esp32_rmt_led_strip` at its default 192 symbols, in the emulator | Both get a channel |
 | Blue LED off between updates, on a real board | Confirmed by the user |
 | Power use on USB, measured by the owner | 1 W before the signal pins were parked, 0.78 W after. 0.45 W without `bluetooth_proxy` |
 | Panel signals, ghosting, refresh times, touch, battery | Need the board |
