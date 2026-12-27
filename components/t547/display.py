@@ -56,7 +56,11 @@ WRAPPER_FILES = (
     "CMakeLists.txt",
     "panel_pins.c",
     "panel_pins.h",
+    "panel_tasks.c",
+    "panel_tasks.h",
+    "panel_rmt.h",
     "compat/rmt_compat.h",
+    "compat/task_compat.h",
     "compat/driver/periph_ctrl.h",
 )
 

@@ -18,7 +18,6 @@ So, I decided to take matters into my own hands and put together this code for m
 I'm releasing it here for anyone who's been as frustrated as I was. Hopefully, it saves you some time and effort!
 
 
-
 ## Use
 
 Copy this folder next to your YAML, or push it to a git repository, then:
@@ -67,14 +66,10 @@ it feeds the I2C pull-ups as well, so touch or the clock chip may become unrelia
 case set `keep_3v3_on: true`; the blue LED then stays on. V2.4 has its I2C pull-ups on the permanent supply.
 
 While the rail is off, the component also drives the panel's signal pins low. The driver alone would leave some of
-them high, which can feed current into the unpowered panel. To save more, let the CPU slow down when idle
-(not yet tested with the panel):
+them high, which can feed current into the unpowered panel.
 
-```yaml
-power_management:
-  - platform: esp32_power_management
-    min_frequency: 80MHz
-```
+`power_management` saves nothing at present: the driver's RMT channel stays on, and ESP-IDF then holds the CPU at
+full speed and prevents light sleep.
 
 **From lambdas.** `request_full_update()` makes the next update a full one. `id(epaper).power_on()` and `power_off()` switch the panel supply, `clean()` flashes the
 panel white. Updates switch the supply themselves. Use `power_on()` only for the battery voltage,
@@ -102,16 +97,19 @@ LilyGo-EPD47 cannot be added directly to ESPHome 2026.12.2:
 - As an ESP-IDF component it does not compile on ESP-IDF 6.
 
 So `display.py` fetches a pinned commit, copies the panel files into the build directory, and adds the
-`CMakeLists.txt` and two small headers from `components/t547/lilygo_epd47/`:
+`CMakeLists.txt` and small helper files from `components/t547/lilygo_epd47/`:
 
 | Problem in the driver on ESP-IDF 6 | Fix |
 | --- | --- |
 | Tests `ESP_IDF_VERSION_MAJOR` without including its header, so `rmt_pulse.c` picks the removed RMT driver | Header is force-included |
 | Includes the removed `driver/periph_ctrl.h` | Stand-in header |
+| Creates two tasks with 8 KB of RAM each for every frame, and hangs if that fails | `task_compat.h` runs them on two permanent tasks |
+| Takes 96 KB of internal RAM at boot | `task_compat.h` moves the lookup table to PSRAM and shortens the row queue |
+| Waits forever for a gate pulse | `rmt_compat.h` gives up after 50 ms and logs an error |
 | Reserves two RMT memory blocks but needs one | `rmt_compat.h` asks for one |
 | Queues gate pulses from a stack variable that may be gone, and no longer waits for the previous pulse | `rmt_compat.h` waits and keeps the pulse in static memory |
 
-The last one compiles without the fix, but could cause smeared or shifted rows on long pulses.
+The driver compiles without the last five, but then may run out of RAM and hang, blocks LED strips, or smear rows.
 
 ## Coming from SrLPZ/esphome-lilygo-t547plus
 
@@ -125,7 +123,8 @@ The last one compiles without the fix, but could cause smeared or shifted rows o
 - An update blocks ESPHome while the panel refreshes: an estimated 0.35 to 0.5 seconds when a line of large
   digits changes, and 1.3 to 2 seconds for a full refresh. The log shows the real time. A "took a long time"
   warning is normal.
-- The driver needs about 95 KB of internal RAM. Pictures take 253 KB of PSRAM, or 760 KB with partial refresh.
+- The display takes about 16 KB of internal RAM, all of it reserved at boot. The debug log shows what is left after
+  each refresh. PSRAM use is 317 KB, or 824 KB with partial refresh.
 - The driver uses one RMT TX channel with one memory block of 48 symbols. That leaves three TX channels and
   144 symbols, or more if nothing uses RMT to receive, so `esp32_rmt_led_strip` works with its default settings.
   ESPHome warns during the build if RMT memory runs out.
@@ -143,6 +142,7 @@ Tested with ESPHome 2026.12.2, mostly without the board.
 | Partial refresh: LilyGo's `epd_driver.c` driving a simulated panel, over 60 random changes | Every pixel gets the same drive as in a full draw |
 | Parking and restoring the signal pins, against mocked registers | Routing is restored exactly |
 | RMT memory shared with an `esp32_rmt_led_strip` at its default 192 symbols, in the emulator | Both get a channel |
+| Refresh with 9 KB of internal RAM left, in the emulator | Works. The version before hung |
 | Blue LED off between updates, on a real board | Confirmed by the user |
 | Power use on USB, measured by the owner | 1 W before the signal pins were parked, 0.78 W after. 0.45 W without `bluetooth_proxy` |
 | Panel signals, ghosting, refresh times, touch, battery | Need the board |

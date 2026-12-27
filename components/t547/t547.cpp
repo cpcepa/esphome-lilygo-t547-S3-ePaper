@@ -4,6 +4,8 @@
 
 #include <cstring>
 
+#include <esp_heap_caps.h>
+
 #include "esphome/components/display/display_color_utils.h"
 #include "esphome/core/application.h"
 #include "esphome/core/hal.h"
@@ -13,6 +15,8 @@
 // LilyGo-EPD47. The header has its own extern "C" guards.
 #include "epd_driver.h"
 #include "panel_pins.h"
+#include "panel_rmt.h"
+#include "panel_tasks.h"
 
 #include "frame_diff.h"
 
@@ -30,8 +34,7 @@ static constexpr int32_t CLEAR_CYCLE_TIME = 50;
 static constexpr uint32_t POWER_ON_DELAY_MS = 20;
 
 // Before the RMT LED strips and remotes at HARDWARE, which may take all RMT memory. The driver aborts if it gets
-// none. Also early enough for a free 64 KB block of internal RAM for the driver's lookup table.
-// Keep in sync with SETUP_PRIORITY in display.py.
+// none. Keep in sync with SETUP_PRIORITY in display.py.
 float T547::get_setup_priority() const { return setup_priority::HARDWARE + 10.0f; }
 
 int T547::get_width_internal() { return EPD_WIDTH; }
@@ -53,6 +56,7 @@ void T547::setup() {
       this->full_update_every_ = 1;
     }
   }
+  panel_tasks_start();
   epd_init();
   // epd_init() switches the 3.3 V rail on
   if (!this->keep_3v3_on_) {
@@ -81,7 +85,16 @@ void T547::display() {
   }
   if (!was_powered)
     this->power_off();
-  ESP_LOGD(TAG, "%s refresh took %u ms", full ? "Full" : "Partial", (unsigned) (millis() - start));
+  if (panel_rmt_reset_stuck()) {
+    // The panel's content is unknown now
+    this->full_update_due_ = true;
+    this->status_set_warning();
+    return;
+  }
+  this->status_clear_warning();
+  ESP_LOGD(TAG, "%s refresh took %u ms, internal RAM free: %u bytes, largest block: %u", full ? "Full" : "Partial",
+           (unsigned) (millis() - start), (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+           (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 }
 
 void T547::display_full_() {
